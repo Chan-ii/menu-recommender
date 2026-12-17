@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>오늘 뭐 먹지? · 메뉴 추천</title>
+<meta name="description" content="시간, 동행, 날씨, 계절, 기분에 맞춰 오늘의 메뉴를 추천해 드려요.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🍚%3C/text%3E%3C/svg%3E">
+<style>
+  :root{--bg:#fff8ee;--card:#fff;--ink:#2d2417;--muted:#8a7a63;--accent:#f26b3a;--accent2:#ffe3d3;--line:#efe2cc}
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;display:flex;justify-content:center;padding:24px 16px 56px}
+  main{width:min(100%,520px)}
+  h1{font-size:28px;text-align:center}
+  .sub{text-align:center;color:var(--muted);margin:6px 0 20px;font-size:15px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:0 6px 20px rgba(120,80,20,.08)}
+  .bar{height:6px;background:var(--line);border-radius:3px;margin-bottom:18px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--accent);transition:width .25s}
+  .step{font-size:13px;color:var(--muted);margin-bottom:6px}
+  .q{font-size:21px;font-weight:700;margin-bottom:16px}
+  .opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .opts.three{grid-template-columns:1fr 1fr 1fr}
+  .opt{font:inherit;font-size:16px;background:var(--bg);border:2px solid var(--line);border-radius:14px;padding:16px 6px;cursor:pointer;transition:.12s}
+  .opt:hover,.opt:focus-visible{border-color:var(--accent);background:var(--accent2);outline:none}
+  .opt:active{transform:scale(.97)}
+  .opt span{display:block;font-size:28px;margin-bottom:4px}
+  .btn{font:inherit;font-size:16px;font-weight:700;color:#fff;background:var(--accent);border:none;border-radius:14px;padding:14px 20px;cursor:pointer;width:100%}
+  .btn.ghost{background:none;color:var(--muted);border:2px solid var(--line);font-weight:500}
+  .btn:active{transform:scale(.98)}
+  .row{display:flex;gap:10px;margin-top:12px}
+  .back{background:none;border:none;color:var(--muted);font:inherit;font-size:14px;cursor:pointer;margin-top:14px}
+  .hero{text-align:center}
+  .hero .em{font-size:84px;line-height:1.1}
+  .hero h2{font-size:30px;margin:6px 0}
+  .hero p{color:var(--muted);margin-bottom:12px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:16px}
+  .chip{background:var(--accent2);color:#b4471f;border-radius:99px;padding:4px 11px;font-size:13px}
+  .more{margin-top:18px;font-size:14px;color:var(--muted)}
+  .alt{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+  .alt .e{font-size:32px}.alt b{display:block;color:var(--ink)}.alt small{color:var(--muted)}
+  .stats{margin-top:20px}
+  .stats h3{font-size:15px;margin-bottom:8px}
+  .stats ol{padding-left:22px;font-size:14px;color:var(--muted)}
+  .stats li{padding:2px 0}.stats li b{color:var(--ink)}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 20px;border-radius:99px;font-size:14px;opacity:0;pointer-events:none;transition:.25s}
+  .toast.on{opacity:1}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>🍚 오늘 뭐 먹지?</h1>
+  <p class="sub">몇 가지만 알려주면 메뉴를 골라 드릴게요</p>
+  <div class="card" id="card"></div>
+  <div class="card stats hidden" id="stats"><h3>🔥 사람들이 많이 고른 메뉴 TOP 5</h3><ol id="rank"></ol></div>
+</main>
+<div class="toast" id="toast"></div>
+<script src="config.js"></script>
+<script>
+/* ---------- 질문 ---------- */
+const QUESTIONS = [
+  {key:'meal', q:'언제 먹는 건가요?', opts:[['아침','🌅'],['점심','☀️'],['저녁','🌙']], cols:3},
+  {key:'who', q:'누구랑 먹는 건가요?', opts:[['혼밥','🙋'],['친구','👫'],['연인','💑'],['지인','🤝']]},
+  {key:'weather', q:'날씨가 어떤가요?', opts:[['맑음','☀️'],['흐림','☁️'],['비','🌧️'],['눈','❄️']]},
+  {key:'season', q:'계절은 언제인가요?', opts:[['봄','🌸'],['여름','🌴'],['가을','🍂'],['겨울','⛄']]},
+  {key:'mood', q:'기분이 어떤가요?', opts:[['좋음','😄'],['나쁨','😞']]},
+  {key:'budget', q:'예산은 어느 정도?', opts:[['가볍게','🪙'],['보통','💵'],['플렉스','💎']], cols:3},
+  {key:'spicy', q:'매운 건 어때요?', opts:[['맵게','🌶️'],['순하게','🥛'],['상관없음','🙂']], cols:3},
+];
+
+/* ---------- 메뉴 DB ----------
+ m(이름, 이모지, 설명, 식사시간, 동행, 날씨, 계절, 기분, 예산(1~3), 맵기(0~2))  '*' = 전부 */
+const A={meal:'아침 점심 저녁',who:'혼밥 친구 연인 지인',weather:'맑음 흐림 비 눈',season:'봄 여름 가을 겨울',mood:'좋음 나쁨'};
+const sp=(s,k)=>s==='*'?A[k].split(' '):s.split(' ');
+const MENUS=[];
+function m(name,emoji,desc,meal,who,weather,season,mood,budget,spicy){
+  MENUS.push({name,emoji,desc,meal:sp(meal,'meal'),who:sp(who,'who'),weather:sp(weather,'weather'),season:sp(season,'season'),mood:sp(mood,'mood'),budget,spicy});
+}
+// 아침
+m('토스트','🥪','달걀 듬뿍, 든든한 길거리 토스트','아침','혼밥 친구 지인','*','*','*',1,0);
+m('콩나물국밥','🍲','속 풀리는 얼큰 시원한 국물','아침 점심','혼밥 친구 지인','흐림 비 눈','가을 겨울 봄','나쁨',1,1);
+m('죽','🥣','속이 편안한 따끈한 죽 한 그릇','아침 점심','혼밥 지인','흐림 비 눈','가을 겨울','나쁨',1,0);
+m('베이글과 커피','🥯','가볍게 시작하는 카페 아침','아침 점심','혼밥 연인 친구','맑음 흐림','봄 가을','좋음',2,0);
+m('브런치 팬케이크','🥞','달콤한 팬케이크와 과일','아침 점심','연인 친구','맑음','봄 여름 가을','좋음',2,0);
+m('그릭요거트 볼','🍓','상큼한 과일과 그래놀라','아침','혼밥 연인','맑음 흐림','봄 여름','좋음',2,0);
+m('집밥 백반','🍚','밥, 국, 반찬 정석 한 상','*','혼밥 지인','*','*','*',1,0);
+m('샌드위치','🥖','손에 들고 먹기 좋은 한 끼','아침 점심','혼밥 친구 연인','맑음 흐림','봄 여름 가을','좋음',1,0);
+m('샐러드','🥗','가볍고 산뜻한 샐러드','아침 점심','혼밥 연인','맑음','봄 여름','좋음',2,0);
+m('계란말이 김밥','🍙','간편하고 든든한 김밥','아침 점심','혼밥 친구','*','*','*',1,0);
+// 점심·저녁 한식
+m('김치찌개','🥘','밥도둑 칼칼한 찌개','점심 저녁','혼밥 친구 지인','흐림 비 눈','가을 겨울 봄','*',1,1);
+m('된장찌개','🍲','구수한 집밥 감성','점심 저녁','혼밥 지인','흐림 비','봄 가을 겨울','*',1,0);
+m('부대찌개','🍜','푸짐하게 끓여 먹는 얼큰 전골','점심 저녁','친구 지인','비 눈 흐림','가을 겨울','*',2,1);
+m('순두부찌개','🥣','보들보들 순두부의 매콤함','점심 저녁','혼밥 친구','비 흐림 눈','가을 겨울 봄','나쁨',1,1);
+m('삼겹살','🥓','치지직 구워 먹는 국민 메뉴','저녁','친구 지인 연인','*','*','좋음',2,0);
+m('소고기 구이','🥩','특별한 날 제대로 한 판','저녁','연인 지인 친구','맑음 눈','가을 겨울 봄','좋음',3,0);
+m('갈비찜','🍖','부드럽게 푹 익은 달콤 짭짤 갈비','저녁','지인 연인','눈 흐림','가을 겨울','좋음',3,0);
+m('삼계탕','🐔','여름 보양 한 그릇','점심 저녁','혼밥 지인 친구','맑음 흐림','여름','*',2,0);
+m('냉면','🍜','시원하게 후루룩','점심 저녁','혼밥 친구 지인','맑음','여름','*',1,0);
+m('비빔밥','🍛','골고루 비벼 먹는 건강한 한 끼','점심','혼밥 지인 연인','맑음 흐림','봄 가을','좋음',1,0);
+m('불고기 정식','🍱','달큰한 불고기와 반찬','점심 저녁','지인 연인 혼밥','*','*','좋음',2,0);
+m('닭갈비','🌶️','철판에 볶는 매콤한 닭갈비','점심 저녁','친구 연인','맑음 흐림','봄 가을','*',2,2);
+m('떡볶이','🍢','스트레스 풀리는 매운 맛','점심 저녁','혼밥 친구','*','*','나쁨',1,2);
+m('감자탕','🍖','뼈에 붙은 살 뜯는 얼큰 국물','저녁','친구 지인','비 눈 흐림','가을 겨울','나쁨',2,1);
+m('칼국수','🍜','후루룩 따끈한 칼국수','점심 저녁','혼밥 지인 친구','비 흐림','가을 겨울 봄','*',1,0);
+m('수제비','🥟','비 오는 날의 쫀득한 국물','점심 저녁','혼밥 지인','비 눈','가을 겨울','나쁨',1,0);
+m('파전과 막걸리','🥞','비 오는 날 국룰 조합','저녁','친구 지인','비','*','*',2,0);
+m('설렁탕','🍲','뽀얗게 우린 깊은 국물','아침 점심 저녁','혼밥 지인','흐림 눈 비','가을 겨울','나쁨',2,0);
+m('회덮밥','🍣','신선한 회로 만든 덮밥','점심 저녁','혼밥 친구 연인','맑음','봄 여름','좋음',2,1);
+m('모둠회','🐟','신선한 회 한 상','저녁','지인 친구 연인','맑음 흐림','겨울 가을 봄','좋음',3,0);
+m('조개구이','🦪','바다 향 가득한 조개구이','저녁','친구 연인 지인','맑음','여름 가을','좋음',3,0);
+m('치킨','🍗','언제나 옳은 치킨','저녁','친구 지인 연인 혼밥','*','*','*',2,0);
+m('양념치킨','🍗','달콤매콤 양념치킨','저녁','친구 혼밥','*','*','나쁨',2,1);
+m('족발','🐖','쫀득한 족발 한 판','저녁','친구 지인','*','*','나쁨',3,0);
+m('곱창','🔥','불맛 가득 곱창구이','저녁','친구 지인','*','*','좋음',3,1);
+// 양식·기타
+m('피자','🍕','치즈 쭈욱 피자','점심 저녁','친구 연인 지인','*','*','좋음',2,0);
+m('파스타','🍝','분위기 좋은 파스타','점심 저녁','연인 친구','맑음 흐림','봄 가을','좋음',2,0);
+m('스테이크','🥩','기념일엔 스테이크','저녁','연인','맑음 눈 흐림','가을 겨울','좋음',3,0);
+m('햄버거','🍔','육즙 가득 햄버거','점심 저녁','혼밥 친구','*','*','*',1,0);
+m('리조또','🍚','부드럽고 고소한 크림 리조또','점심 저녁','연인 혼밥','흐림 비','가을 겨울','*',2,0);
+m('오므라이스','🍳','포근한 달걀 옷 입은 밥','점심 저녁','혼밥 연인','흐림 맑음','봄 가을','좋음',1,0);
+m('샤브샤브','🥬','따끈하게 건강한 샤브샤브','점심 저녁','연인 친구 지인','눈 비 흐림','겨울 가을','*',2,0);
+m('훠궈','🍲','얼얼하게 매운 중국식 전골','저녁','친구 지인','눈 비','겨울 가을','나쁨',2,2);
+m('마라탕','🌶️','중독적인 얼얼 매콤 국물','점심 저녁','혼밥 친구','비 눈 흐림','가을 겨울','나쁨',2,2);
+m('짜장면','🍜','고민될 땐 짜장면','점심','혼밥 친구 지인','*','*','*',1,0);
+m('짬뽕','🍜','얼큰한 해물 짬뽕','점심 저녁','혼밥 친구 지인','비 눈 흐림','가을 겨울','나쁨',1,1);
+m('탕수육','🥡','바삭한 탕수육','점심 저녁','친구 지인 연인','*','*','좋음',2,0);
+m('마파두부밥','🍛','매콤 고소한 덮밥','점심','혼밥','*','*','*',1,1);
+m('초밥','🍣','깔끔한 한 입 초밥','점심 저녁','혼밥 연인 친구','맑음 흐림','봄 여름 가을','좋음',2,0);
+m('라멘','🍜','진한 국물의 일본 라멘','점심 저녁','혼밥 친구','비 눈 흐림','가을 겨울','*',1,0);
+m('돈카츠','🍱','바삭 촉촉한 돈카츠','점심 저녁','혼밥 친구 연인','*','*','*',1,0);
+m('우동','🍜','따끈한 가락국수 같은 우동','점심 저녁','혼밥 지인','비 눈 흐림','가을 겨울','*',1,0);
+m('규동','🍚','빠르게 먹는 소고기 덮밥','점심 저녁','혼밥','*','*','*',1,0);
+m('쌀국수','🍲','향긋하고 뜨끈한 쌀국수','점심 저녁','혼밥 친구 연인','비 흐림 눈','*','*',1,0);
+m('팟타이','🍤','새콤달콤 태국식 볶음면','점심 저녁','연인 친구','맑음','여름 봄','좋음',2,1);
+m('타코','🌮','한 손에 쏙 멕시칸','점심 저녁','친구 연인','맑음','여름 봄','좋음',2,1);
+m('카레','🍛','스며드는 향신료의 위로','점심 저녁','혼밥 연인','비 흐림 눈','*','나쁨',1,1);
+m('콩국수','🥛','고소하고 시원한 여름 별미','점심','혼밥 지인','맑음','여름','*',1,0);
+m('물회','🧊','새콤시원한 여름 물회','점심 저녁','친구 지인','맑음','여름','좋음',2,1);
+m('치맥','🍺','치킨과 시원한 맥주','저녁','친구 지인','맑음 흐림','여름 봄 가을','좋음',2,0);
+m('붕어빵과 어묵','🐟','겨울 거리의 간식 한 끼','저녁','혼밥 연인 친구','눈 맑음','겨울','좋음',1,0);
+m('호떡과 따뜻한 차','🥞','달콤 따뜻한 간식 식사','점심 저녁','연인 친구','눈','겨울','좋음',1,0);
+m('팥빙수와 샌드위치','🍧','시원한 디저트 한 끼','점심','친구 연인','맑음','여름','좋음',2,0);
+m('라면','🍜','역시 가장 만만한 라면','*','혼밥 친구','*','*','나쁨',1,1);
+m('편의점 도시락','🍱','귀찮은 날 가장 빠른 선택','*','혼밥','*','*','나쁨',1,0);
+m('아이스 아메리카노와 케이크','🍰','기분 전환용 달콤한 한 끼','점심','연인 친구','맑음','봄 여름','좋음',2,0);
+
+/* ---------- 점수 계산 ---------- */
+const BUDGET={'가볍게':1,'보통':2,'플렉스':3};
+function score(menu,a){
+  let s=0; const why=[];
+  if(menu.meal.includes(a.meal)) s+=4; else s-=8;
+  if(menu.who.includes(a.who)){s+=3;why.push(a.who==='혼밥'?'혼자서 편하게':({친구:'친구와',연인:'연인과',지인:'지인과'})[a.who]+' 함께');}
+  else s-=2;
+  if(menu.weather.includes(a.weather)){s+=2;why.push(({맑음:'맑은 날',흐림:'흐린 날',비:'비 오는 날',눈:'눈 오는 날'})[a.weather]);}
+  if(menu.season.includes(a.season)){s+=2;why.push(a.season+'에 딱');}
+  if(menu.mood.includes(a.mood)){s+=1.5;why.push(a.mood==='좋음'?'기분 좋은 날':'기분 달래기');}
+  const d=Math.abs(menu.budget-BUDGET[a.budget]);
+  s+= d===0?2: d===1?0:-3;
+  if(d===0) why.push(a.budget+' 예산');
+  if(a.spicy==='맵게') s+= menu.spicy===2?3: menu.spicy===1?1.5:-2;
+  else if(a.spicy==='순하게') s+= menu.spicy===0?2: menu.spicy===1?-1:-5;
+  if(a.spicy==='맵게'&&menu.spicy>0) why.push('매콤하게');
+  if(a.spicy==='순하게'&&menu.spicy===0) why.push('순한 맛');
+  return {menu,score:s+Math.random()*1.5,why};
+}
+function recommend(a){return MENUS.map(x=>score(x,a)).sort((x,y)=>y.score-x.score);}
+
+/* ---------- UI ---------- */
+const $=id=>document.getElementById(id);
+let step=0, ans={}, ranked=[], offset=0;
+
+function renderQuestion(){
+  const q=QUESTIONS[step];
+  $('card').innerHTML=`
+    <div class="bar"><i style="width:${step/QUESTIONS.length*100}%"></i></div>
+    <div class="step">${step+1} / ${QUESTIONS.length}</div>
+    <div class="q">${q.q}</div>
+    <div class="opts ${q.cols===3?'three':''}">
+      ${q.opts.map(([v,e])=>`<button class="opt" data-v="${v}"><span>${e}</span>${v}</button>`).join('')}
+    </div>
+    ${step>0?'<button class="back" id="back">← 이전</button>':''}`;
+  $('card').querySelectorAll('.opt').forEach(b=>b.onclick=()=>{
+    ans[q.key]=b.dataset.v;
+    step++;
+    if(step<QUESTIONS.length) renderQuestion();
+    else {ranked=recommend(ans);offset=0;renderResult();}
+  });
+  if(step>0) $('back').onclick=()=>{step--;renderQuestion();};
+}
+
+function renderResult(){
+  const top=ranked[offset%ranked.length];
+  const rest=[1,2].map(i=>ranked[(offset+i)%ranked.length]);
+  const m=top.menu;
+  $('card').innerHTML=`
+    <div class="hero">
+      <div class="step">${ans.meal} · ${ans.who} · ${ans.weather} · ${ans.season} · ${ans.mood}</div>
+      <div class="em">${m.emoji}</div>
+      <h2>${m.name}</h2>
+      <p>${m.desc}</p>
+      <div class="chips">${top.why.slice(0,4).map(w=>`<span class="chip">${w}</span>`).join('')}</div>
+      <button class="btn" id="pick">이거 먹을래요! 😋</button>
+      <div class="row">
+        <button class="btn ghost" id="again">다른 메뉴 보기</button>
+        <button class="btn ghost" id="reset">처음부터</button>
+      </div>
+    </div>
+    <div class="more">이런 메뉴는 어때요?
+      ${rest.map(r=>`<div class="alt"><span class="e">${r.menu.emoji}</span><div><b>${r.menu.name}</b><small>${r.menu.desc}</small></div></div>`).join('')}
+    </div>`;
+  $('pick').onclick=()=>choose(m.name);
+  $('again').onclick=()=>{offset+=3;renderResult();};
+  $('reset').onclick=()=>{step=0;ans={};renderQuestion();};
+}
+
+/* ---------- Supabase (config.js 값이 있을 때만) ---------- */
+const CFG=window.SUPABASE_CONFIG||{};
+const sbOn=!!(CFG.url&&CFG.anonKey);
+const sbHeaders={apikey:CFG.anonKey,Authorization:'Bearer '+CFG.anonKey,'Content-Type':'application/json'};
+function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');setTimeout(()=>el.classList.remove('on'),2200);}
+async function choose(name){
+  toast(`${name}, 맛있게 드세요! 🍽️`);
+  if(!sbOn) return;
+  try{
+    await fetch(CFG.url+'/rest/v1/menu_picks',{method:'POST',headers:{...sbHeaders,Prefer:'return=minimal'},
+      body:JSON.stringify({menu:name,meal:ans.meal,company:ans.who})});
+    loadStats();
+  }catch(e){}
+}
+async function loadStats(){
+  if(!sbOn) return;
+  try{
+    const r=await fetch(CFG.url+'/rest/v1/menu_stats?select=menu,cnt&order=cnt.desc&limit=5',{headers:sbHeaders});
+    if(!r.ok) return;
+    const rows=await r.json();
+    if(!rows.length) return;
+    $('rank').innerHTML=rows.map(x=>`<li><b>${x.menu}</b> · ${x.cnt}명</li>`).join('');
+    $('stats').classList.remove('hidden');
+  }catch(e){}
+}
+
+renderQuestion();
+loadStats();
+</script>
+</body>
+</html>
